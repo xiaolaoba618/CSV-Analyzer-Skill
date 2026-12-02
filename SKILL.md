@@ -213,7 +213,20 @@ page heading, in-page section nav and a "back to overview" link. A collapsible t
 switches pages via `#/overview` and `#/table-<safe_key>` routes. Still one HTML file to share.
 A top-right theme button toggles day/night; `__context__.theme` or `theme=dark` sets the default.
 
-### Step 8 — Present
+### Step 8 — Show interactive charts in the chat (optional)
+When the user wants interactive web charts **in the reply itself** (not just inside the HTML
+report), call the `interactive_charts` tool on the relevant session:
+```bash
+python <skill>/scripts/run.py scripts/call_tool.py call <sid> interactive_charts 'chart_types=["histogram","category","time"]' max_points=1200
+```
+The envelope returns `data.widget_html`: a compact HTML fragment using Chart.js from cdnjs.
+It adapts to the host light/dark theme and uses only a sampled subset of rows.
+Render it by calling `show_widget` with that exact fragment as `widget_code` (no DOCTYPE,
+`<html>`, `<head>` or `<body>` wrapper). Use 1–4 widgets at most, and only for charts that
+answer the user's question; never paste the HTML as plain chat text.
+CLI alternative: `python <skill>/scripts/run.py scripts/chart_widget.py <sid> <out.html>`.
+
+### Step 9 — Present
 Call `present_files` on `report.html`. In chat, briefly answer the user's actual question,
 state any semantic assumption or correction, and say which analyses/charts you chose and why.
 Keep the chat answer short — the report holds the detail.

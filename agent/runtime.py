@@ -108,13 +108,13 @@ def _next_suggestions(session_id: str, name: str) -> list[str]:
         "profile": ["override_types", "preprocess"],
         "override_types": ["preprocess"],
         "preprocess": ["statistics", "quality", "missingness", "time_analysis", "time_series", "correlation", "visualization"],
-        "statistics": ["visualization"],
+        "statistics": ["visualization", "interactive_charts"],
         "quality": ["preprocess"],
         "missingness": ["preprocess"],
-        "time_analysis": ["visualization"],
-        "time_series": ["visualization"],
-        "correlation": ["visualization"],
-        "visualization": [],
+        "time_analysis": ["visualization", "interactive_charts"],
+        "time_series": ["visualization", "interactive_charts"],
+        "correlation": ["visualization", "interactive_charts"],
+        "visualization": ["interactive_charts"],
     }
     suggestions = list(chain.get(name, []))
     # 只建议未完成、且硬依赖已满足的工具。
@@ -273,6 +273,51 @@ def call_tool(session_id: str, name: str, **kwargs: Any) -> dict[str, Any]:
             session_id, name, "ok", f"Applied {len(applied)} type/role override(s).",
             {"applied": _to_agent_safe(applied), "variable_types": _to_agent_safe(variable_types)},
             next_suggested_tools=_next_suggestions(session_id, name),
+        )
+
+    if name == "interactive_charts":
+        from .chart_widget import build_specs, render_widget, session_prefix
+
+        variable_types = meta.get("variable_types")
+        if variable_types is None and context.has_result(session_id, "profile"):
+            variable_types = context.load_result(session_id, "profile").get("variable_types")
+        correlation = None
+        if context.has_result(session_id, "correlation"):
+            correlation = context.load_result(session_id, "correlation")
+        try:
+            specs = build_specs(
+                context.load_analysis_df(session_id),
+                variable_types=variable_types,
+                roles=meta.get("semantic_roles") or {},
+                correlation=correlation,
+                max_points=int(kwargs.get("max_points", 1200)),
+                chart_types=kwargs.get("chart_types"),
+                prefix=session_prefix(session_id),
+            )
+        except Exception as exc:
+            return _envelope(session_id, name, "error", f"Failed to build charts: {exc}",
+                             {"error": str(exc)})
+        if not specs:
+            return _envelope(
+                session_id, name, "blocked", "No chart-worthy columns found.",
+                {"reason": "No numeric, categorical or event_time column is available for charts."},
+            )
+        title = str(kwargs.get("title") or meta.get("table_label") or meta.get("source_file") or "交互式图表")
+        widget_html = render_widget(specs, title=title)
+        context.save_result(session_id, name, {"specs": specs, "widget_html": widget_html})
+        context.mark_completed(session_id, name)
+        return _envelope(
+            session_id, name, "ok",
+            f"Built {len(specs)} interactive Chart.js chart(s) for inline display.",
+            {
+                "widget_html": widget_html,
+                "chart_count": len(specs),
+                "charts": [{"kind": s.get("kind"), "title": s.get("title"),
+                            "points": len(s.get("labels") or (s.get("datasets") or [{}])[0].get("data", []))}
+                           for s in specs],
+                "hint": "Render data.widget_html with show_widget in the agent reply.",
+            },
+            next_suggested_tools=[],
         )
 
     if name not in PROJECTORS:

@@ -44,6 +44,10 @@ _DEPENDENCY_POLICY: dict[str, dict[str, list[str]]] = {
         "requires": ["profile"],
         "enhances_with": ["preprocess", "statistics", "correlation", "time_analysis", "time_series"],
     },
+    "interactive_charts": {
+        "requires": ["profile"],
+        "enhances_with": ["preprocess", "correlation", "time_series"],
+    },
 }
 
 _SEMANTIC_GATES: dict[str, str] = {
@@ -115,6 +119,32 @@ _AGENT_TOOLS: list[dict[str, Any]] = [
         "requires": [],
         "enhances_with": [],
         "when_to_use": "Use to discover available tools and their prerequisites.",
+    },
+    {
+        "name": "interactive_charts",
+        "description": ("Build a small set of interactive Chart.js charts from the session data "
+                        "and return an HTML fragment ready to render inline in the agent reply. "
+                        "Charts adapt to the host light/dark theme and keep only a sampled subset "
+                        "of rows. Use when the user wants to see interactive web charts in chat, "
+                        "not just a static report."),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "session_id": _SESSION_ID,
+                "chart_types": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": ["histogram", "category", "time", "scatter", "correlation"]},
+                    "description": "Only build these chart kinds. Omit to auto-select a small useful set.",
+                },
+                "max_points": {"type": "integer", "minimum": 50, "maximum": 5000, "default": 1200,
+                               "description": "Maximum sampled rows per chart; keeps the widget light."},
+                "title": {"type": "string", "description": "Optional short chart-group title."},
+            },
+            "required": ["session_id"],
+        },
+        "requires": ["profile"],
+        "enhances_with": ["preprocess", "correlation", "time_series"],
+        "when_to_use": "When the user asks for interactive charts shown directly in the chat reply.",
     },
 ]
 

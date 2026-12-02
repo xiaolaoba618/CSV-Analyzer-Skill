@@ -130,7 +130,7 @@ python <skill>/scripts/run.py scripts/build_report.py collected.json report.html
 
 ## 可用工具
 
-`read_dataset`、`profile`、`override_types`、`preprocess`、`statistics`、`quality`、`missingness`、`time_analysis`、`time_series`、`correlation`、`visualization`、`get_manifest`。
+`read_dataset`、`profile`、`override_types`、`preprocess`、`statistics`、`quality`、`missingness`、`time_analysis`、`time_series`、`correlation`、`visualization`、`interactive_charts`、`get_manifest`。
 
 每个工具返回统一信封：`tool` / `status` / `session_id` / `summary` / `data` / `warnings` / `next_suggested_tools`。`status=blocked` 表示缺前置工具（看 `data.missing_prerequisites` 补齐后重试），**不是**分析结论。
 
@@ -162,6 +162,21 @@ python <skill>/scripts/run.py scripts/build_report.py collected.json report.html
   - 只要某 sheet → `"tables": ["销售"]` 或 `["a.xlsx :: 销售"]`
   - 只要某几个文件 → `"tables": ["b.csv", "c.txt"]`
   - 每张表各自渲染概览/变量/发现/图表，顶部结论速览仍汇总全局。
+
+## 在对话里展示交互式 Chart.js 图表
+
+`interactive_charts` 复用原 app「数据 payload → Chart.js 配置」的思路，但只生成少量图表，
+并输出可直接内嵌到 Agent 回复的 HTML 片段（不是完整网页）：
+
+```bash
+python <skill>/scripts/run.py scripts/call_tool.py call <sid> interactive_charts 'chart_types=["histogram","category","time"]' max_points=1200
+# 或导出片段到文件
+python <skill>/scripts/run.py scripts/chart_widget.py <sid> charts_fragment.html
+```
+
+返回信封里的 `data.widget_html` 使用 cdnjs 的 Chart.js 4.4.1，按宿主界面的浅色/深色主题
+自动配色；数据会按 `max_points` 抽样，避免把大表整包塞进对话。Agent 应把这个片段直接交给
+内嵌组件渲染，不要当普通文本贴出来，也不要再包一层 `<html>/<body>`。
 
 ## 核心红线
 
