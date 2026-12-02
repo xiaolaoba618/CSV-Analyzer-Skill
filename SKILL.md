@@ -26,7 +26,9 @@ Three rules override everything else:
 
 ## When to use
 
-- A user provides a `.csv` path or asks to analyze a tabular dataset.
+- A user provides a `.csv` or comma-delimited `.txt` path, or asks to analyze a tabular dataset.
+  Both are parsed with comma as the separator; other delimiters (e.g. tab / semicolon) are not
+  auto-detected.
 - They want descriptive statistics, quality checks, time trends, variable relationships,
   charts, or an overall report.
 

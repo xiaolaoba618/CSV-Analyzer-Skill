@@ -1,6 +1,8 @@
 from pathlib import Path
 import pandas as pd
 SUPPORTED_ENCODINGS = ["utf-8", "utf-8-sig", "gb18030", "gbk",]
+# 逗号分隔的数据文件：标准 .csv 与用作表格的 .txt 都按逗号解析。
+SUPPORTED_EXTENSIONS = {".csv", ".txt"}
 
 def validate_file(file_path):
     path = Path(file_path)
@@ -12,9 +14,10 @@ def validate_file(file_path):
         raise ValueError(
             f"Path is not a file: {path}"
         )
-    if path.suffix.lower() != ".csv":
+    suffix = path.suffix.lower()
+    if suffix not in SUPPORTED_EXTENSIONS:
         raise ValueError(
-            f"Expected a CSV file, got: {path.suffix}"
+            f"Expected a comma-separated file (.csv or .txt), got: {path.suffix}"
         )
     return path
 

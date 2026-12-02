@@ -57,11 +57,11 @@ _SEMANTIC_GATES: dict[str, str] = {
 _AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "read_dataset",
-        "description": "Read a CSV file, clean column names, and create a session. Returns header names, dtypes, first 5 rows, and a session_id. Use this FIRST for any dataset task.",
+        "description": "Read a comma-separated file (.csv or comma-delimited .txt), clean column names, and create a session. Returns header names, dtypes, first 5 rows, and a session_id. Use this FIRST for any dataset task.",
         "parameters": {
             "type": "object",
             "properties": {
-                "file_path": {"type": "string", "description": "Absolute path to the CSV file"},
+                "file_path": {"type": "string", "description": "Absolute path to the .csv or comma-delimited .txt file"},
             },
             "required": ["file_path"],
         },

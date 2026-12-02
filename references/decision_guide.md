@@ -164,6 +164,7 @@
 ## 八、参数传递示例
 
 ```bash
+# read 接受 .csv 或逗号分隔的 .txt（统一按逗号解析）
 python <skill>/scripts/run.py scripts/call_tool.py read /path/data.csv
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> profile
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> override_types 'roles={"birth":"attribute_date"}'
