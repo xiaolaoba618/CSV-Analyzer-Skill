@@ -71,8 +71,9 @@ Every table becomes its **own session**. Read the returned `data.sessions` list:
 Keep each `session_id` — pass it to Steps 2–5 **per table** to analyze that table. A single
 `file_path` call still returns top-level `session_id`/`columns`/... for backward compatibility.
 
-Tabular inputs: `.csv`, comma-delimited `.txt`, `.xlsx` (sheets via zipfile+XML, no extra deps).
-Other delimiters (tab/semicolon) are not auto-detected.
+Tabular inputs: `.csv`, comma-delimited `.txt`, `.xlsx` (sheets read via
+`pandas.read_excel` with the `openpyxl` engine; falls back to the built-in zipfile+XML
+reader if openpyxl is missing). Other delimiters (tab/semicolon) are not auto-detected.
 
 ### Step 2 — Profile, then INFER each column's real meaning
 ```bash

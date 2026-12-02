@@ -11,7 +11,7 @@
 - **按需输出**：分析、图表、报告章节都由用户问题驱动，最小化、不堆砌。
 - **报告风格统一**：输出与 CSV Analyzer app 一致的浅色 / 靛蓝报告，自包含（图表 base64 内嵌），可独立分享。
 - **自包含**：分析工具、Agent 适配层全在本目录内，不依赖外部项目。
-- **输入格式**：支持 `.csv`、逗号分隔的 `.txt`、`.xlsx`（含多 sheet）；csv/txt 按逗号解析，不自动识别其它分隔符。xlsx 零依赖解析，无需 openpyxl。
+- **输入格式**：支持 `.csv`、逗号分隔的 `.txt`、`.xlsx`（含多 sheet）；csv/txt 按逗号解析，不自动识别其它分隔符。xlsx 优先用 `pandas.read_excel`（openpyxl 引擎，类型推断更准），缺 openpyxl 时自动降级到内置解析器。
 - **多表分析**：一次读入多个文件 / 一个 xlsx 的多个 sheet，每表独立分析；报告可同时呈现全部表，或只用 `tables` 指定其中几张。
 
 ## 目录结构
@@ -42,7 +42,7 @@ csv-analyzer-report/
 3. 自动扫描：当前 python → PATH → conda 环境 → `py` 启动器 → 常见安装路径；
 4. 若都没有，自动在 skill 目录创建 `.venv` 并按 `requirements.txt` 安装依赖（首次稍候，之后走缓存）。
 
-依赖（`requirements.txt`）：`numpy>=2.0` `pandas>=2.2` `scipy>=1.14` `matplotlib>=3.8`。
+依赖（`requirements.txt`）：`numpy>=2.0` `pandas>=2.2` `scipy>=1.14` `matplotlib>=3.8`，以及 xlsx 引擎 `openpyxl>=3.1`。
 
 - 启动 `run.py` 的 `python` 可以是任意能运行的解释器（它本身只用标准库）。
 - 想换解释器或重新探测：设置 `CSV_ANALYZER_PYTHON`，或删除 `.python_env.json`。
@@ -81,8 +81,9 @@ python <skill>/scripts/run.py scripts/call_tool.py read "/path/a.xlsx" 'sheets=[
 ```
 
 多表时返回的 `data.sessions` 里每项带自己的 `session_id`、`key`、`label`、`sheet`、
-行列数与前 5 行。步骤 3–5 对每个表分别用其 `session_id` 调用即可。**xlsx 解析用标准库
-实现，无需额外安装 openpyxl。**
+行列数与前 5 行。步骤 3–5 对每个表分别用其 `session_id` 调用即可。xlsx 默认走
+`pandas.read_excel(engine="openpyxl")`，日期/数值由 pandas 直接推断；若当前解释器没装
+openpyxl，会自动降级到内置零依赖解析器，并在 stderr 提示安装命令。
 
 **3. 画像 + 判断语义**
 

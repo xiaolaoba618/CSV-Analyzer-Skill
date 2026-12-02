@@ -1,8 +1,48 @@
 from pathlib import Path
+import sys
 import pandas as pd
 SUPPORTED_ENCODINGS = ["utf-8", "utf-8-sig", "gb18030", "gbk",]
 # 支持的数据文件：逗号分隔的 .csv/.txt，以及可含多 sheet 的 .xlsx。
 SUPPORTED_EXTENSIONS = {".csv", ".txt", ".xlsx"}
+EXCEL_ENGINE = "openpyxl"
+
+
+def _excel_available():
+    """是否有 pandas.read_excel 所需的 openpyxl 引擎。"""
+    try:
+        import openpyxl  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def _warn_excel_fallback():
+    print(
+        "[csv-analyzer] 未检测到 openpyxl，xlsx 使用内置解析器兜底；"
+        "如需 pandas.read_excel 原生类型推断，请执行: pip install openpyxl",
+        file=sys.stderr,
+    )
+
+
+def _list_xlsx_sheets_pandas(path):
+    """用 pandas + openpyxl 列出 sheet 名，返回 [{"name","target"}]。"""
+    with pd.ExcelFile(path, engine=EXCEL_ENGINE) as xls:
+        return [{"name": name, "target": name} for name in xls.sheet_names]
+
+
+def _clean_excel_columns(df):
+    """统一 xlsx 的列名清洗：删除全空的未命名列，规范重名列。"""
+    df = df.copy()
+    headers = []
+    for column in df.columns:
+        name = str(column).strip()
+        # pandas 对空表头会命名为 Unnamed: 0 / Unnamed: 0_level_0
+        headers.append("" if name.startswith("Unnamed") else name)
+    unnamed = get_unnamed_column_positions(headers)
+    df = df.dropna(how="all")
+    df, _ = remove_empty_columns(df, unnamed)
+    df = clean_column_names(df, unnamed)
+    return df
 
 def validate_file(file_path):
     path = Path(file_path)
@@ -180,8 +220,13 @@ def list_tables(file_path, sheets=None):
     path = validate_file(file_path)
     stem = path.stem
     if path.suffix.lower() == ".xlsx":
-        from tools.xlsx_reader import list_sheets
-        available = list_sheets(path)
+        if _excel_available():
+            available = _list_xlsx_sheets_pandas(path)
+        else:
+            _warn_excel_fallback()
+            from tools.xlsx_reader import list_sheets
+            available = list_sheets(path)
+        all_names = [s["name"] for s in available]
         if sheets:
             wanted = {sheets} if isinstance(sheets, str) else set(sheets)
             available = [s for s in available if s["name"] in wanted]
@@ -189,7 +234,7 @@ def list_tables(file_path, sheets=None):
             if missing:
                 raise ValueError(
                     f"Sheet(s) not found: {sorted(missing)}. "
-                    f"Available: {[s['name'] for s in list_sheets(path)]}"
+                    f"Available: {all_names}"
                 )
         return [
             {
@@ -225,10 +270,9 @@ def _frame_from_xlsx_rows(rows):
     return df
 
 
-def load_xlsx_table(file_path, sheet=None):
-    """用标准库读取 xlsx 的指定 sheet（缺省第一张），返回 (df, info)。"""
+def _load_xlsx_table_legacy(path, sheet):
+    """缺 openpyxl 时的兜底：标准库 zipfile+XML 解析。"""
     from tools.xlsx_reader import list_sheets, read_sheet
-    path = validate_file(file_path)
     sheets = list_sheets(path)
     if not sheets:
         raise ValueError(f"No sheets found in {path}")
@@ -245,7 +289,45 @@ def load_xlsx_table(file_path, sheet=None):
     if df.empty and len(df.columns) == 0:
         raise ValueError(f"Sheet '{chosen['name']}' is empty.")
     info = get_loading_info(df)
-    info.update({"file_path": str(path), "sheet": chosen["name"]})
+    info.update({"file_path": str(path), "sheet": chosen["name"], "engine": "stdlib"})
+    return df, info
+
+
+def load_xlsx_table(file_path, sheet=None):
+    """读取 xlsx 指定 sheet（缺省第一张），返回 (df, info)。
+
+    主路径为 pandas.read_excel(engine="openpyxl")：日期、数值等类型由 pandas
+    直接推断，与 CSV 的处理链路一致。仅在环境缺 openpyxl 时降级到内置解析器。
+    """
+    path = validate_file(file_path)
+    if not _excel_available():
+        _warn_excel_fallback()
+        return _load_xlsx_table_legacy(path, sheet)
+
+    with pd.ExcelFile(path, engine=EXCEL_ENGINE) as xls:
+        names = xls.sheet_names
+        if not names:
+            raise ValueError(f"No sheets found in {path}")
+        if sheet is None:
+            chosen = names[0]
+        else:
+            matches = [name for name in names if name == sheet]
+            if not matches:
+                raise ValueError(
+                    f"Sheet '{sheet}' not found. Available: {names}"
+                )
+            chosen = matches[0]
+        df = pd.read_excel(xls, sheet_name=chosen)
+
+    df = _clean_excel_columns(df)
+    if df.empty and len(df.columns) == 0:
+        raise ValueError(f"Sheet '{chosen}' is empty.")
+    info = get_loading_info(df)
+    info.update({
+        "file_path": str(path),
+        "sheet": chosen,
+        "engine": EXCEL_ENGINE,
+    })
     return df, info
 
 

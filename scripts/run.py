@@ -10,7 +10,7 @@
 系统 python、conda python 都行）。它负责：
 
 1. 读取调用者传来的目标脚本与参数；
-2. 解析出一个"装齐 numpy/pandas/scipy/matplotlib"的解释器：
+2. 解析出一个"装齐 numpy/pandas/scipy/matplotlib"的解释器（openpyxl 仅供 xlsx 使用，缺失不阻断）：
    - 环境变量 CSV_ANALYZER_PYTHON 指定的（最高优先级，用户可强制）；
    - 上次探测并缓存的选择（skill 目录 .python_env.json）；
    - 自动扫描候选：当前 python → conda 环境 → py 启动器 → 常见路径；
@@ -32,6 +32,8 @@ SKILL_DIR = Path(__file__).resolve().parent.parent
 CACHE = SKILL_DIR / ".python_env.json"
 REQUIREMENTS = SKILL_DIR / "requirements.txt"
 REQUIRED_MODULES = ("numpy", "pandas", "scipy", "matplotlib")
+# Excel 支持的可选引擎：缺失时 data_loader 会降级到内置解析器，不阻断运行。
+EXCEL_MODULE = "openpyxl"
 
 # 探测某个解释器能否 import 全部依赖。用 -c + importlib，避免副作用。
 PROBE = "import importlib,sys; " + "; ".join(
@@ -54,6 +56,18 @@ def probe(python: str | Path, timeout: float = 25.0) -> bool:
             capture_output=True, text=True, timeout=timeout,
         )
         return r.returncode == 0 and "OK" in r.stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def module_available(python: str, module: str) -> bool:
+    """探测某个解释器是否装了可选模块（不阻塞主流程）。"""
+    try:
+        r = subprocess.run(
+            [python, "-c", f"import {module}"],
+            capture_output=True, text=True, timeout=15,
+        )
+        return r.returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 
@@ -236,6 +250,10 @@ def main() -> int:
     except Exception as exc:
         print(f"[csv-analyzer] 无法准备 Python 环境：{exc}", file=sys.stderr)
         return 3
+
+    if not module_available(python, EXCEL_MODULE):
+        log("未检测到 openpyxl：xlsx 将使用内置解析器；"
+            "如需 pandas.read_excel 原生类型推断，请执行 pip install openpyxl")
 
     # 用选中的解释器执行目标脚本，透传参数；不捕获输出，保持原样。
     try:
