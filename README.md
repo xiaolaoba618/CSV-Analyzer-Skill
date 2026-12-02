@@ -13,6 +13,7 @@
 - **自包含**：分析工具、Agent 适配层全在本目录内，不依赖外部项目。
 - **输入格式**：支持 `.csv`、逗号分隔的 `.txt`、`.xlsx`（含多 sheet）；csv/txt 按逗号解析，不自动识别其它分隔符。xlsx 优先用 `pandas.read_excel`（openpyxl 引擎，类型推断更准），缺 openpyxl 时自动降级到内置解析器。
 - **多表分析**：一次读入多个文件 / 一个 xlsx 的多个 sheet，每表独立分析；报告可同时呈现全部表，或只用 `tables` 指定其中几张。
+- **分页报告**：顶部可收起导航栏；第一页是总体结论 + 全部表格概览，点击导航进入各表的独立分析页（页内有小节导航与返回总览）。仍是单个自包含 HTML。
 - **无表头识别**：采样前 12 行自动判断首行是表头还是数据；无表头时首行不会丢失，列名生成 `col_1…col_n`，返回信封带 `header_mode` / `auto_column_names`。可用 `header=none` / `header=infer` 强制指定。
 
 ## 目录结构
@@ -121,7 +122,9 @@ python <skill>/scripts/run.py scripts/call_tool.py call <session_id> visualizati
 python <skill>/scripts/run.py scripts/build_report.py collected.json report.html [charts_dir]
 ```
 
-产出的 `report.html` 自包含、无外部依赖，直接用浏览器打开。
+产出的 `report.html` 自包含、无外部依赖，直接用浏览器打开。多表时报告按页面组织：
+第一页「总体结论与全部数据概览」，其余每表一页；顶部导航可收起，点击即切换页面，
+表页内还有小节导航和「返回总览」。仍是单个 HTML 文件，方便直接分享。
 
 ## 可用工具
 

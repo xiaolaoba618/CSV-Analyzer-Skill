@@ -203,6 +203,10 @@ python <skill>/scripts/run.py scripts/build_report.py <collected.json> "<output>
 ```
 The script produces a self-contained HTML report in the CSV Analyzer light/indigo style: the
 结论速览 block, only the chosen sections, and base64-embedded charts. No external assets.
+For multiple tables the report is split into **pages**: page 1 shows the overall conclusion
+and a cross-table overview (KPIs + one card per table); each table gets its own page with a
+page heading, in-page section nav and a "back to overview" link. A collapsible top navigation
+switches pages via `#/overview` and `#/table-<safe_key>` routes. Still one HTML file to share.
 
 ### Step 8 — Present
 Call `present_files` on `report.html`. In chat, briefly answer the user's actual question,

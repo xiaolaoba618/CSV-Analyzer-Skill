@@ -16,6 +16,7 @@ import json
 import sys
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import quote
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 TEMPLATE = SKILL_DIR / "assets" / "report_template.html"
@@ -665,6 +666,90 @@ def allowed_sections(idx: dict) -> set[str]:
     return {aliases.get(str(s).lower(), str(s).lower()) for s in raw}
 
 
+def _session_summary(envelopes: list[dict], sess: dict) -> dict:
+    """汇总单表关键指标，供总览页跨表展示。"""
+    idx = index_envelopes(envelopes, session_id=sess["session_id"])
+    read = idx["read"] or {}
+    profile = idx["profile"] or {}
+    dataset = profile.get("dataset", {})
+    rows = dataset.get("rows") or read.get("rows") or sess.get("rows") or 0
+    cols = dataset.get("columns") or len(read.get("columns") or sess.get("columns") or [])
+    missing = dataset.get("missing_values")
+    if missing is None:
+        missing = (read.get("loading_info") or {}).get("missing_values")
+    try:
+        rows, cols, missing = int(rows), int(cols), int(missing or 0)
+    except (TypeError, ValueError):
+        rows, cols, missing = 0, 0, 0
+
+    bits: list[str] = []
+    ts = idx["tools"].get("time_series")
+    if ts:
+        freq = (ts.get("frequency") or {}).get("detected")
+        bits.append(f"时间规律：按 <b>{esc(freq or '时序')}</b> 节奏记录")
+    corr = idx["tools"].get("correlation")
+    if corr:
+        top = []
+        for method, items in (corr.get("important_pairs") or {}).items():
+            if isinstance(items, list) and items:
+                try:
+                    top.append((abs(float(items[0].get("correlation") or 0)), items[0], method))
+                except (ValueError, TypeError):
+                    pass
+        if top:
+            _, it, method = max(top, key=lambda x: x[0])
+            bits.append(f"最强关联：<b>{esc(it.get('variable_1'))}</b> 与 "
+                        f"<b>{esc(it.get('variable_2'))}</b>（{esc(method)}）")
+    miss_tool = idx["tools"].get("missingness")
+    if miss_tool:
+        ratio = (miss_tool.get("summary") or {}).get("overall_missing_ratio")
+        if ratio is not None:
+            bits.append(f"缺失率 <b>{pct(ratio)}</b>")
+    if not bits:
+        bits.append("已按本次需求完成分析")
+    return {"rows": rows, "cols": cols, "missing": missing, "bits": bits[:3],
+            "has_charts": bool(idx["viz"])}
+
+
+def render_global_overview(sessions: list[dict], envelopes: list[dict]) -> str:
+    """总览页：跨表 KPI + 每张表的概览卡片，并链接到各表独立页。"""
+    summaries = [_session_summary(envelopes, s) for s in sessions]
+    total_rows = sum(s["rows"] for s in summaries)
+    total_cols = sum(s["cols"] for s in summaries)
+    total_missing = sum(s["missing"] for s in summaries)
+    charted = sum(1 for s in summaries if s["has_charts"])
+
+    kpis = [
+        ("数据表", f"{len(sessions):,} <span style='font-size:.5em;color:var(--text-soft)'>张</span>",
+         "每张表独立分析"),
+        ("总记录数", f"{total_rows:,} <span style='font-size:.5em;color:var(--text-soft)'>行</span>",
+         f"合计 {total_cols:,} 个字段"),
+        ("缺失单元格", f"{total_missing:,}", "汇总各表统计"),
+        ("含可视化", f"{charted:,} <span style='font-size:.5em;color:var(--text-soft)'>张</span>",
+         "已生成图表"),
+    ]
+    parts = [sec_head("global-overview", "ALL TABLES", "全部数据概览",
+                      "汇总所有表格的规模、完整性与关键发现；点击卡片进入该表的完整分析")]
+    parts.append('<div class="kpi-grid">' + "".join(
+        f'<div class="kpi"><div class="label">{esc(k)}</div><div class="value">{v}</div>'
+        f'<div class="hint">{esc(h)}</div></div>' for k, v, h in kpis
+    ) + '</div>')
+    parts.append('<div class="overview-grid" style="margin-top:18px">')
+    for sess, summary in zip(sessions, summaries):
+        pid = f"table-{_safe_id(sess['key'])}"
+        meta_bits = [f"{fmt(summary['rows'])} 行", f"{fmt(summary['cols'])} 列"]
+        if sess.get("sheet"):
+            meta_bits.append(f"工作表 {esc(sess['sheet'])}")
+        parts.append(
+            f'<div class="card"><h3>{esc(sess["label"])}</h3>'
+            f'<p class="note">{" · ".join(meta_bits)} · 缺失 {fmt(summary["missing"])}</p>'
+            '<ul>' + "".join(f"<li>{b}</li>" for b in summary["bits"]) + '</ul>'
+            f'<a class="go" href="#/{quote(pid, safe="")}">查看该表分析 →</a></div>'
+        )
+    parts.append('</div></section>')
+    return "".join(parts)
+
+
 def _safe_id(key: str) -> str:
     """把表 key 转成安全的 HTML id 片段（去掉 # / :: / 空格等）。"""
     import re
@@ -727,34 +812,25 @@ def _table_filter(ctx: dict, sessions: list[dict]) -> list[dict]:
 
 
 def render_report(envelopes: list[dict], charts_dir: Path | None) -> tuple[str, str]:
+    """渲染为多个“页面”：第一页总览，其余每表一页；顶部导航切换。"""
     idx = index_envelopes(envelopes)
     allow = allowed_sections(idx)
-    sessions = split_sessions(envelopes)
-    sessions = _table_filter(idx.get("context") or {}, sessions)
+    sessions = _table_filter(idx.get("context") or {}, split_sessions(envelopes))
 
-    body_parts: list[str] = []
-    nav_parts: list[tuple[str, str]] = []
-
-    # 全局结论速览（多表时汇总所有表的结果，仍是开头唯一一块）
+    # 第一页：总体结论 + 全部表格的概览分析 + 全局局限
+    overview_parts = [
+        '<div class="page-head"><div class="crumb">OVERVIEW</div>'
+        '<h2>总体结论与全部数据概览</h2>'
+        '<div class="meta">一页看清所有表格的关键结论；顶部导航可切换到单张表的完整分析</div></div>'
+    ]
     if "verdict" in allow:
-        body_parts.append(render_verdict(idx))
-        nav_parts.append(("verdict", "结论速览"))
-
+        overview_parts.append(render_verdict(idx))
     if sessions:
-        multi = len(sessions) > 1
-        for sess in sessions:
-            if multi:
-                body_parts.append(
-                    f'<div class="table-divider" id="table-{_safe_id(sess["key"])}">'
-                    f'<span class="badge">表</span> {esc(sess["label"])}'
-                    f'<span class="note">{fmt(sess.get("rows"))} 行 · '
-                    f'{fmt(len(sess.get("columns", [])))} 列</span></div>'
-                )
-            frag, navs = _table_section(sess, envelopes, charts_dir, allow)
-            body_parts.append(frag)
-            nav_parts.extend(navs)
-    else:
-        # 兜底：没有 read_dataset（如手工拼的 collected.json），走原单表渲染
+        overview_parts.append(render_global_overview(sessions, envelopes))
+    if "limits" in allow:
+        overview_parts.append(render_limitations(idx))
+    if not sessions:
+        # 兜底：没有 read_dataset（如手工拼的 collected.json），按原单表渲染补进总览页
         for key, label in ALL_SECTIONS:
             if key in ("verdict", "limits") or key not in allow:
                 continue
@@ -768,15 +844,48 @@ def render_report(envelopes: list[dict], charts_dir: Path | None) -> tuple[str, 
             elif key == "charts":
                 frag = render_charts(idx, charts_dir)
             if frag:
-                body_parts.append(frag)
-                nav_parts.append((key, label))
+                overview_parts.append(frag)
+    if len(overview_parts) == 1:
+        overview_parts.append('<div class="card">未生成可展示的结论内容。</div>')
 
-    if "limits" in allow:
-        body_parts.append(render_limitations(idx))
-        nav_parts.append(("limits", "局限与说明"))
+    pages = [{"pid": "overview", "label": "总览", "html": "".join(overview_parts)}]
+    navs = [("overview", "总览")]
 
-    nav = "".join(f'<a href="#{esc(nid)}">{esc(label)}</a>' for nid, label in nav_parts)
-    return "".join(body_parts), nav
+    # 其余页：每张表一个独立页面
+    for sess in sessions:
+        pid = f"table-{_safe_id(sess['key'])}"
+        frag, subnavs = _table_section(sess, envelopes, charts_dir, allow)
+        meta_bits = [f"{fmt(sess.get('rows'))} 行",
+                     f"{fmt(len(sess.get('columns', [])))} 列"]
+        if sess.get("sheet"):
+            meta_bits.append(f"工作表 {esc(sess['sheet'])}")
+        head = (f'<div class="page-head"><div class="crumb">TABLE ANALYSIS</div>'
+                f'<h2>{esc(sess["label"])}</h2>'
+                f'<div class="meta">{" · ".join(meta_bits)}</div>'
+                '<a class="back" href="#/overview">← 返回总览</a></div>')
+        subnav_html = ""
+        if subnavs:
+            subnav_html = '<nav class="subnav">' + "".join(
+                f'<a href="#{esc(nid)}">{esc(label.rsplit(" · ", 1)[-1])}</a>'
+                for nid, label in subnavs
+            ) + '</nav>'
+        body = head + subnav_html + (
+            frag or '<div class="card">该表暂无可展示的分析结果。</div>'
+        )
+        pages.append({"pid": pid, "label": sess["label"], "html": body})
+        navs.append((pid, sess["label"]))
+
+    nav_parts: list[str] = []
+    for pid, label in navs:
+        cls = ' class="active"' if pid == "overview" else ""
+        nav_parts.append(
+            f'<a href="#/{quote(pid, safe="")}" data-page="{esc(pid)}"{cls}>{esc(label)}</a>'
+        )
+    body_parts: list[str] = []
+    for page in pages:
+        cls = ' class="page active"' if page["pid"] == "overview" else ' class="page"'
+        body_parts.append(f'<section{cls} id="page-{esc(page["pid"])}">{page["html"]}</section>')
+    return "".join(body_parts), "".join(nav_parts)
 
 
 def main() -> int:

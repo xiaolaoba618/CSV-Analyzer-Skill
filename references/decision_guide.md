@@ -132,6 +132,10 @@
 可用 key：`verdict` / `overview` / `understand` / `findings` / `charts` / `limits`。
 省略时渲染所有非空区块（无统计的 findings、无图的 charts 会自动隐藏）。
 
+多表报告按页组织：第一页固定为总体结论 + 全部表格概览（跨表 KPI 与各表卡片），
+`verdict` / `limits` 只在总览页出现；`overview` / `understand` / `findings` / `charts`
+按表渲染成各自的独立页，顶部可收起导航切换，表页内可跳小节、返回总览。
+
 ---
 
 ## 六、调用规则（硬性）
