@@ -666,6 +666,26 @@ def allowed_sections(idx: dict) -> set[str]:
     return {aliases.get(str(s).lower(), str(s).lower()) for s in raw}
 
 
+def resolve_theme(envelopes: list[dict], override: str | None = None) -> str:
+    """报告默认主题：命令行 > __context__.theme > 日间。
+
+    接受 light/day/日间/浅色 与 dark/night/夜间/深色；非法值回落到 light。
+    """
+    if override:
+        raw = override
+    else:
+        ctx = None
+        for env in envelopes:
+            if env.get("tool") == "__context__":
+                ctx = env.get("data") or {}
+                break
+        raw = (ctx or {}).get("theme") or "light"
+    value = str(raw).strip().lower()
+    if value in {"dark", "night", "夜间", "深色"}:
+        return "dark"
+    return "light"
+
+
 def _session_summary(envelopes: list[dict], sess: dict) -> dict:
     """汇总单表关键指标，供总览页跨表展示。"""
     idx = index_envelopes(envelopes, session_id=sess["session_id"])
@@ -890,11 +910,20 @@ def render_report(envelopes: list[dict], charts_dir: Path | None) -> tuple[str, 
 
 def main() -> int:
     if len(sys.argv) < 3:
-        print("Usage: build_report.py <collected.json> <output.html> [charts_dir]", file=sys.stderr)
+        print("Usage: build_report.py <collected.json> <output.html> [charts_dir] [theme=light|dark]", file=sys.stderr)
         return 2
     collected_path = Path(sys.argv[1])
     output_path = Path(sys.argv[2])
-    charts_dir = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    theme_override = None
+    charts_arg = None
+    for extra in sys.argv[3:]:
+        if extra.startswith("theme="):
+            theme_override = extra.split("=", 1)[1]
+        elif extra.lower() in {"light", "dark", "day", "night"}:
+            theme_override = extra
+        elif charts_arg is None:
+            charts_arg = extra
+    charts_dir = Path(charts_arg) if charts_arg else None
     envelopes = json.loads(collected_path.read_text(encoding="utf-8"))
     if isinstance(envelopes, dict):
         envelopes = [envelopes]
@@ -905,8 +934,10 @@ def main() -> int:
         if env.get("tool") == "read_dataset" and env.get("data", {}).get("source_file"):
             title = Path(env["data"]["source_file"]).stem + " · 分析报告"
             break
+    theme = resolve_theme(envelopes, theme_override)
     rendered = (template.replace("__TITLE__", esc(title))
                         .replace("__TIME__", esc(datetime.now().strftime("%Y-%m-%d %H:%M")))
+                        .replace("__THEME__", theme)
                         .replace("__NAV__", nav)
                         .replace("__BODY__", body))
     output_path.parent.mkdir(parents=True, exist_ok=True)

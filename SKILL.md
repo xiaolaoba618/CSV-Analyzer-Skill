@@ -174,7 +174,8 @@ sections that carry the answer; a narrow question deserves a narrow report:
   "user_question":"这几个月的销售走势怎么样？",
   "plain_conclusion":"整体生意在稳步向好：销售额、利润和评分都在持续上升。",
   "points":["销售额与利润同步增长。","评分一路上扬，表现稳定。"],
-  "sections":["verdict","charts"]
+  "sections":["verdict","charts"],
+  "theme":"light"
 }}
 ```
 - `plain_conclusion` / `user_question` / `points`: the 结论速览 block at the top. Every number
@@ -182,6 +183,9 @@ sections that carry the answer; a narrow question deserves a narrow report:
 - `sections`: allowed keys `verdict`, `overview`, `understand`, `findings`, `charts`, `limits`.
   Omit to include all (with empty ones auto-hidden). Examples: a "just draw" request →
   `["verdict","charts"]`; a quality audit → `["verdict","understand","findings","limits"]`.
+- `theme`: `light` (day, default) or `dark` (night); `day`/`night`/`日间`/`夜间` also work.
+  Set it when the user asks for a dark/light report. The generated HTML also has a top-right
+  toggle so the reader can switch at any time; the choice persists locally.
 - `tables` (multi-table only): restrict the report to specific tables by `key`, `label`,
   `session_id` or sheet name. Omit to include every table read. Examples:
   - only one sheet of an xlsx → `"tables":["销售"]` or `["a.xlsx :: 销售"]`
@@ -199,7 +203,7 @@ A broad "compare all tables" question keeps them all; a "just the sales sheet" q
 
 ### Step 7 — Build the HTML report
 ```bash
-python <skill>/scripts/run.py scripts/build_report.py <collected.json> "<output>/report.html" "<output>/charts"
+python <skill>/scripts/run.py scripts/build_report.py <collected.json> "<output>/report.html" "<output>/charts" [theme=dark]
 ```
 The script produces a self-contained HTML report in the CSV Analyzer light/indigo style: the
 结论速览 block, only the chosen sections, and base64-embedded charts. No external assets.
@@ -207,6 +211,7 @@ For multiple tables the report is split into **pages**: page 1 shows the overall
 and a cross-table overview (KPIs + one card per table); each table gets its own page with a
 page heading, in-page section nav and a "back to overview" link. A collapsible top navigation
 switches pages via `#/overview` and `#/table-<safe_key>` routes. Still one HTML file to share.
+A top-right theme button toggles day/night; `__context__.theme` or `theme=dark` sets the default.
 
 ### Step 8 — Present
 Call `present_files` on `report.html`. In chat, briefly answer the user's actual question,

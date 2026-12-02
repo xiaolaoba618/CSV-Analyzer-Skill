@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="__THEME__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,16 +11,40 @@
    ============================================================ */
 :root{
   --bg:#f5f7fb; --surface:#ffffff; --surface-soft:#f8fafc;
-  --text:#172033; --text-soft:#667085; --border:#e7eaf0;
-  --primary:#4f46e5; --primary-soft:#eef2ff; --primary-2:#6366f1;
+  --text:#172033; --text-soft:#667085; --border:#e7eaf0; --heading:#111827;
+  --primary:#4f46e5; --primary-soft:#eef2ff; --primary-2:#6366f1; --accent-border:#dcd8ff;
+  --on-primary:#ffffff;
   --success:#16a34a; --success-soft:#e8f7ee;
   --warning:#f59e0b; --warning-soft:#fef4e2;
   --danger:#ef4444; --danger-soft:#fdeaea;
+  --topbar-bg:rgba(255,255,255,.92);
+  --hero-bg:radial-gradient(circle at 15% 20%,rgba(99,102,241,.16),transparent 32%),
+             radial-gradient(circle at 85% 30%,rgba(59,130,246,.12),transparent 30%),
+             linear-gradient(135deg,#ffffff,#f4f6ff);
+  --verdict-bg:linear-gradient(135deg,#eef2ff,#f5f3ff);
+  --verdict-border:#dcd8ff;
   --shadow:0 10px 30px rgba(15,23,42,.06);
   --shadow-hover:0 18px 44px rgba(15,23,42,.11);
   --radius:18px;
 }
-/* 固定浅色，与 app 报告一致（不随系统深浅色切换） */
+/* 夜间主题：仅覆盖颜色变量，布局与日间完全一致 */
+[data-theme="dark"]{
+  --bg:#0f1422; --surface:#171d2e; --surface-soft:#1e263a;
+  --text:#e6e9f2; --text-soft:#a3acc2; --border:#2b344b; --heading:#f3f5fb;
+  --primary:#818cf8; --primary-soft:rgba(99,102,241,.18); --primary-2:#a5b4fc;
+  --accent-border:#4b4b8f; --on-primary:#0f1422;
+  --success:#34d399; --success-soft:rgba(16,185,129,.15);
+  --warning:#fbbf24; --warning-soft:rgba(245,158,11,.15);
+  --danger:#f87171; --danger-soft:rgba(239,68,68,.15);
+  --topbar-bg:rgba(16,21,35,.92);
+  --hero-bg:radial-gradient(circle at 15% 20%,rgba(99,102,241,.22),transparent 32%),
+             radial-gradient(circle at 85% 30%,rgba(59,130,246,.16),transparent 30%),
+             linear-gradient(135deg,#151b2e,#101524);
+  --verdict-bg:linear-gradient(135deg,rgba(79,70,229,.20),rgba(139,92,246,.12));
+  --verdict-border:#4b4b8f;
+  --shadow:0 10px 30px rgba(0,0,0,.28);
+  --shadow-hover:0 18px 44px rgba(0,0,0,.42);
+}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{scroll-behavior:smooth}
@@ -32,38 +56,41 @@ img,table{max-width:100%}
 /* ---------- 顶栏 ---------- */
 .topbar{position:sticky;top:0;z-index:1000;min-height:64px;display:flex;align-items:center;
   justify-content:space-between;gap:20px;padding:0 36px;flex-wrap:wrap;
-  background:rgba(255,255,255,.92);backdrop-filter:blur(18px);
+  background:var(--topbar-bg);backdrop-filter:blur(18px);
   border-bottom:1px solid var(--border)}
 .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:-.02em;
   color:var(--text)}
 .brand .logo{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;
-  background:linear-gradient(135deg,var(--primary),var(--primary-2));color:#fff;font-size:15px}
+  background:linear-gradient(135deg,var(--primary),var(--primary-2));color:var(--on-primary);font-size:15px}
 .nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .nav a,.nav button{color:var(--text-soft);text-decoration:none;font-size:14px;transition:.2s}
 .nav a{padding:7px 13px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
 .nav a:hover{color:var(--primary);background:var(--primary-soft)}
 .nav a.active{color:var(--primary);background:var(--primary-soft);
-  border-color:#dcd8ff;font-weight:700}
+  border-color:var(--accent-border);font-weight:700}
 .nav.collapsed{display:none}
 .nav-toggle{margin-left:auto;display:inline-flex;align-items:center;gap:7px;
   background:var(--surface);border:1px solid var(--border);border-radius:999px;
   padding:7px 14px;font-size:13px;font-weight:700;color:var(--text-soft);cursor:pointer;
   transition:.2s}
-.nav-toggle:hover{color:var(--primary);border-color:#dcd8ff;background:var(--primary-soft)}
+.nav-toggle:hover{color:var(--primary);border-color:var(--accent-border);background:var(--primary-soft)}
+.theme-toggle{margin-left:0;display:inline-flex;align-items:center;gap:6px;
+  background:var(--surface);border:1px solid var(--border);border-radius:999px;
+  padding:7px 14px;font-size:13px;font-weight:700;color:var(--text-soft);cursor:pointer;
+  transition:.2s}
+.theme-toggle:hover{color:var(--primary);border-color:var(--accent-border);background:var(--primary-soft)}
 
 /* ---------- Hero ---------- */
 .hero{position:relative;overflow:hidden;min-height:390px;display:flex;align-items:center;
   padding:80px 8%;border-bottom:1px solid var(--border);
-  background:radial-gradient(circle at 15% 20%,rgba(99,102,241,.16),transparent 32%),
-             radial-gradient(circle at 85% 30%,rgba(59,130,246,.12),transparent 30%),
-             linear-gradient(135deg,#ffffff,#f4f6ff)}
+  background:var(--hero-bg)}
 .hero::before{content:"";position:absolute;right:-4%;top:-32%;width:520px;height:520px;border-radius:50%;
   background:radial-gradient(circle,rgba(99,102,241,.18),rgba(99,102,241,0) 68%);pointer-events:none}
 .hero-inner{max-width:1400px;width:100%;margin:0 auto;position:relative;z-index:1}
 .eyebrow{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.16em;
   color:var(--primary);text-transform:uppercase}
 .hero h1{margin:16px 0 18px;font-size:clamp(32px,5vw,52px);font-weight:800;
-  letter-spacing:-.03em;line-height:1.15;color:#111827;overflow-wrap:anywhere}
+  letter-spacing:-.03em;line-height:1.15;color:var(--heading);overflow-wrap:anywhere}
 .hero .sub{color:var(--text-soft);font-size:16px;max-width:680px;line-height:1.7}
 
 /* ---------- 主体 / 分页视图 ---------- */
@@ -74,7 +101,7 @@ img,table{max-width:100%}
 .page-head .crumb{font-size:12px;font-weight:800;letter-spacing:.12em;color:var(--primary);
   text-transform:uppercase}
 .page-head h2{font-size:clamp(24px,3vw,34px);font-weight:800;letter-spacing:-.02em;
-  color:#111827;margin:8px 0 6px;overflow-wrap:anywhere}
+  color:var(--heading);margin:8px 0 6px;overflow-wrap:anywhere}
 .page-head .meta{color:var(--text-soft);font-size:13.5px}
 .page-head .back{display:inline-block;margin-top:10px;color:var(--primary);
   text-decoration:none;font-size:13px;font-weight:700}
@@ -82,7 +109,7 @@ img,table{max-width:100%}
 .subnav{display:flex;gap:9px;flex-wrap:wrap;margin:0 0 20px}
 .subnav a{font-size:12.5px;font-weight:700;color:var(--text-soft);text-decoration:none;
   background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px 13px}
-.subnav a:hover{color:var(--primary);border-color:#dcd8ff;background:var(--primary-soft)}
+.subnav a:hover{color:var(--primary);border-color:var(--accent-border);background:var(--primary-soft)}
 .overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
 .overview-grid .card{margin:0;display:flex;flex-direction:column}
 .overview-grid .card h3{font-size:17px;margin:0 0 6px}
@@ -96,13 +123,13 @@ img,table{max-width:100%}
 section{margin-top:46px;scroll-margin-top:80px}
 .sec-eyebrow{font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--primary);
   text-transform:uppercase;margin:0 0 6px}
-.sec-title{font-size:30px;font-weight:800;letter-spacing:-.02em;color:#111827;margin:0 0 8px;
+.sec-title{font-size:30px;font-weight:800;letter-spacing:-.02em;color:var(--heading);margin:0 0 8px;
   line-height:1.25;overflow-wrap:anywhere}
 .sec-title .bar{display:none}
 .sec-desc{color:var(--text-soft);font-size:14px;margin:0 0 22px}
 
 /* ---------- 结论速览（浅色系醒目卡） ---------- */
-.verdict{background:linear-gradient(135deg,#eef2ff,#f5f3ff);border:1px solid #dcd8ff;
+.verdict{background:var(--verdict-bg);border:1px solid var(--verdict-border);
   border-left:5px solid var(--primary);border-radius:var(--radius);padding:28px 32px;
   margin:0 0 8px;position:relative;box-shadow:var(--shadow)}
 .verdict .v-tag{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:800;
@@ -110,7 +137,7 @@ section{margin-top:46px;scroll-margin-top:80px}
 .verdict .v-q{margin:14px 0 0;font-size:13.5px;color:var(--text-soft)}
 .verdict .v-q b{color:var(--text);font-weight:700}
 .verdict .v-head{margin:8px 0 0;font-size:clamp(20px,2.6vw,26px);line-height:1.5;
-  font-weight:800;color:#111827;letter-spacing:-.02em;overflow-wrap:anywhere}
+  font-weight:800;color:var(--heading);letter-spacing:-.02em;overflow-wrap:anywhere}
 .verdict ul.v-points{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px}
 .verdict ul.v-points li{position:relative;padding-left:26px;font-size:14.5px;line-height:1.65;color:var(--text)}
 .verdict ul.v-points li::before{content:"";position:absolute;left:4px;top:.66em;width:9px;height:9px;
@@ -131,7 +158,7 @@ section{margin-top:46px;scroll-margin-top:80px}
   background:linear-gradient(90deg,var(--primary),var(--primary-2))}
 .kpi .label{color:var(--text-soft);font-size:12px;font-weight:700;letter-spacing:.02em;overflow-wrap:anywhere}
 .kpi .value{margin-top:8px;font-size:38px;font-weight:800;letter-spacing:-.04em;line-height:1.1;
-  color:#111827;overflow-wrap:anywhere}
+  color:var(--heading);overflow-wrap:anywhere}
 .kpi .hint{margin-top:8px;font-size:12px;color:var(--text-soft);overflow-wrap:anywhere}
 
 /* ---------- 洞察框 ---------- */
@@ -196,7 +223,7 @@ ul{margin:8px 0;padding-left:22px}li{margin:5px 0;overflow-wrap:anywhere}
   background:linear-gradient(135deg,var(--primary-soft),transparent);
   border-left:4px solid var(--primary);font-size:19px;font-weight:800;
   color:var(--text);display:flex;align-items:center;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
-.table-divider .badge{font-size:11px;font-weight:700;color:#fff;
+.table-divider .badge{font-size:11px;font-weight:700;color:var(--on-primary);
   background:var(--primary);border-radius:6px;padding:3px 9px;flex:0 0 auto}
 .table-divider .note{margin:0 0 0 auto;font-weight:500}
 .foot{text-align:center;color:var(--text-soft);font-size:12px;margin-top:48px;
@@ -212,6 +239,7 @@ ul{margin:8px 0;padding-left:22px}li{margin:5px 0;overflow-wrap:anywhere}
 <div class="topbar">
   <div class="brand"><span class="logo">◈</span> CSV Analyzer</div>
   <nav class="nav" id="nav">__NAV__</nav>
+  <button class="theme-toggle" id="themeToggle" type="button" aria-label="切换报告主题">夜间</button>
   <button class="nav-toggle" id="navToggle" type="button" aria-expanded="true" aria-controls="nav">收起导航</button>
 </div>
 <header class="hero" id="hero">
@@ -227,6 +255,23 @@ __BODY__
 </main>
 <script>
 (function(){
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('themeToggle');
+  function applyTheme(t, persist){
+    t = (t === 'dark') ? 'dark' : 'light';
+    root.setAttribute('data-theme', t);
+    if(themeBtn) themeBtn.textContent = (t === 'dark' ? '日间' : '夜间');
+    if(persist){ try{ localStorage.setItem('csv-analyzer-theme', t); }catch(e){} }
+  }
+  var saved = null;
+  try{ saved = localStorage.getItem('csv-analyzer-theme'); }catch(e){}
+  applyTheme(saved || root.getAttribute('data-theme') || 'light', false);
+  if(themeBtn){
+    themeBtn.addEventListener('click', function(){
+      applyTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark', true);
+    });
+  }
+
   var pages = Array.prototype.slice.call(document.querySelectorAll('.page'));
   var nav = document.getElementById('nav');
   var toggle = document.getElementById('navToggle');

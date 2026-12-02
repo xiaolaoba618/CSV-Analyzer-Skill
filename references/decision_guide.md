@@ -136,6 +136,10 @@
 `verdict` / `limits` 只在总览页出现；`overview` / `understand` / `findings` / `charts`
 按表渲染成各自的独立页，顶部可收起导航切换，表页内可跳小节、返回总览。
 
+主题由 `__context__.theme` 决定：`light`（日间，默认）或 `dark`（夜间），也接受
+`day` / `night` / `日间` / `夜间`；命令行 `theme=dark` 可覆盖。读者仍可在报告右上角
+一键切换，偏好会记住。用户没提主题时保持默认日间，延续 app 报告风格。
+
 ---
 
 ## 六、调用规则（硬性）

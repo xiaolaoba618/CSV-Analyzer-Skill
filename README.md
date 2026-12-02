@@ -119,12 +119,14 @@ python <skill>/scripts/run.py scripts/call_tool.py call <session_id> visualizati
 把上述调用的信封 JSON 收集成一个列表（可首置一个 `__context__` 对象，见下），写入 `collected.json`：
 
 ```bash
-python <skill>/scripts/run.py scripts/build_report.py collected.json report.html [charts_dir]
+python <skill>/scripts/run.py scripts/build_report.py collected.json report.html [charts_dir] [theme=light|dark]
 ```
 
 产出的 `report.html` 自包含、无外部依赖，直接用浏览器打开。多表时报告按页面组织：
 第一页「总体结论与全部数据概览」，其余每表一页；顶部导航可收起，点击即切换页面，
 表页内还有小节导航和「返回总览」。仍是单个 HTML 文件，方便直接分享。
+报告支持**日间 / 夜间双主题**：右上角「夜间 / 日间」按钮可随时切换，选择会被记住；
+生成时的默认主题由 `__context__.theme` 或命令行 `theme=dark` 决定。
 
 ## 可用工具
 
@@ -134,7 +136,7 @@ python <skill>/scripts/run.py scripts/build_report.py collected.json report.html
 
 ## 用 `__context__` 定制报告
 
-在 `collected.json` 列表最前面加一个 `__context__` 对象，可以写面向普通人的结论、指定报告只显示哪些章节：
+在 `collected.json` 列表最前面加一个 `__context__` 对象，可以写面向普通人的结论、指定报告只显示哪些章节，并设置默认主题：
 
 ```json
 {
@@ -144,12 +146,14 @@ python <skill>/scripts/run.py scripts/build_report.py collected.json report.html
     "user_question": "这几个月的销售走势怎么样？",
     "plain_conclusion": "整体生意在稳步向好：销售额、利润和评分都在持续上升。",
     "points": ["销售额与利润同步增长。", "评分一路上扬，表现稳定。"],
-    "sections": ["verdict", "charts"]
+    "sections": ["verdict", "charts"],
+    "theme": "light"
   }
 }
 ```
 
 - `plain_conclusion` / `user_question` / `points`：报告开头的「结论速览」，用大白话回答用户问题，数字须来自工具结果。
+- `theme`：可选 `light`（日间，默认）或 `dark`（夜间）。也可写作 `day` / `night` / `日间` / `夜间`。生成后仍可在报告右上角一键切换。
 - `sections`：只渲染指定章节，可选 `verdict` `overview` `understand` `findings` `charts` `limits`。省略则渲染所有非空章节（无统计的 findings、无图的 charts 会自动隐藏）。
   - 只要图 → `["verdict", "charts"]`
   - 变量关系 → `["verdict", "findings", "charts"]`
