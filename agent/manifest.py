@@ -57,13 +57,20 @@ _SEMANTIC_GATES: dict[str, str] = {
 _AGENT_TOOLS: list[dict[str, Any]] = [
     {
         "name": "read_dataset",
-        "description": "Read a comma-separated file (.csv or comma-delimited .txt), clean column names, and create a session. Returns header names, dtypes, first 5 rows, and a session_id. Use this FIRST for any dataset task.",
+        "description": ("Read one or more tabular sources (.csv, comma-delimited .txt, .xlsx), "
+                        "clean column names, and create a separate session per table. An .xlsx "
+                        "expands into all its sheets by default. Returns a sessions list with "
+                        "each table's session_id, key, label, headers, dtypes and first 5 rows. "
+                        "Use this FIRST for any dataset task; pass each session_id to subsequent tools."),
         "parameters": {
             "type": "object",
             "properties": {
-                "file_path": {"type": "string", "description": "Absolute path to the .csv or comma-delimited .txt file"},
+                "file_path": {"type": "string", "description": "Single source path (.csv / comma-delimited .txt / .xlsx). For multiple sources use file_paths."},
+                "file_paths": {"type": "array", "items": {"type": "string"}, "description": "Multiple source paths; may mix csv/txt/xlsx. Each xlsx expands into all sheets."},
+                "sheets": {"description": "Optional sheet-name filter for xlsx (a string or array of strings); applies to all xlsx sources.",
+                           "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
             },
-            "required": ["file_path"],
+            "anyOf": [{"required": ["file_path"]}, {"required": ["file_paths"]}],
         },
         "requires": [],
         "enhances_with": [],

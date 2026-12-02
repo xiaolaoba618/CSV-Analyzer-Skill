@@ -93,22 +93,35 @@ def sec_head(anchor: str, eyebrow: str, title: str, desc: str = "") -> str:
 
 
 # ---------------------------------------------------------------- 数据索引
-def index_envelopes(envelopes: list[dict]) -> dict:
+def index_envelopes(envelopes: list[dict], session_id: str | None = None) -> dict:
+    """把信封索引为单表视图。session_id 指定时只收该表的信封；
+    不给时兼容旧的单表 collected.json（所有信封同属一张表）。"""
     idx = {"read": None, "profile": None, "overrides": [], "tools": {}, "viz": None,
            "statuses": [], "context": None}
     for env in envelopes:
         name = env.get("tool", "")
         status = env.get("status", "")
-        idx["statuses"].append((name, status, env.get("summary", "")))
-        data = env.get("data") or {}
-        # __context__ 不影响工具依赖判断，先单独取走
-        if name == "__context__":
-            idx["context"] = data
+        sid = env.get("session_id")
+        # 多表模式下按 session 过滤；read_dataset / __context__ 是全局信封，不过滤
+        if session_id is not None and name not in ("__context__", "read_dataset") and sid != session_id:
             continue
+        data = env.get("data") or {}
+        if name == "__context__":
+            if session_id is None:  # 全局 context 只在总索引里取一次
+                idx["context"] = data
+            continue
+        idx["statuses"].append((name, status, env.get("summary", "")))
         if status != "ok":
             continue
         if name == "read_dataset":
-            idx["read"] = data
+            # 多表信封：只挑出当前 session 对应的那张表做单表视图
+            sessions = data.get("sessions")
+            if session_id is not None and sessions:
+                match = next((s for s in sessions if s.get("session_id") == session_id), None)
+                if match:
+                    idx["read"] = match
+                continue
+            idx["read"] = data  # 单表旧格式
         elif name == "profile":
             idx["profile"] = data
         elif name == "override_types":
@@ -118,6 +131,24 @@ def index_envelopes(envelopes: list[dict]) -> dict:
         else:
             idx["tools"][name] = data
     return idx
+
+
+def split_sessions(envelopes: list[dict]) -> list[dict]:
+    """从 read_dataset 信封提取表清单，供多表分组渲染。单表时返回长度 1 的列表。"""
+    for env in envelopes:
+        if env.get("tool") == "read_dataset" and env.get("status") == "ok":
+            sessions = (env.get("data") or {}).get("sessions")
+            if sessions:
+                return list(sessions)
+            data = env.get("data") or {}
+            return [{
+                "session_id": env.get("session_id"),
+                "key": Path(data.get("source_file", "table")).stem,
+                "label": Path(data.get("source_file", "table")).stem,
+                "source": data.get("source_file", ""),
+                "sheet": None,
+            }]
+    return []
 
 
 # ---------------------------------------------------------------- 章节渲染
@@ -634,29 +665,118 @@ def allowed_sections(idx: dict) -> set[str]:
     return {aliases.get(str(s).lower(), str(s).lower()) for s in raw}
 
 
+def _safe_id(key: str) -> str:
+    """把表 key 转成安全的 HTML id 片段（去掉 # / :: / 空格等）。"""
+    import re
+    return re.sub(r"[^0-9A-Za-z\u4e00-\u9fff_-]", "-", str(key)).strip("-") or "table"
+
+
+def _prefix_ids(html_fragment: str, prefix: str) -> str:
+    """给 section 的 id 与内部锚点加前缀，避免多表章节 id 冲突。"""
+    return (html_fragment
+            .replace('section id="', f'section id="{prefix}-')
+            .replace('href="#', f'href="#{prefix}-'))
+
+
+def _table_section(sess: dict, envelopes: list[dict], charts_dir: Path | None,
+                   allow: set[str]) -> tuple[str, list[tuple[str, str]]]:
+    """渲染单张表的区块，返回 (html, [(nav_id, nav_label), ...])。"""
+    idx = index_envelopes(envelopes, session_id=sess["session_id"])
+    prefix = _safe_id(sess["key"])
+    parts: list[str] = []
+    navs: list[tuple[str, str]] = []
+    # 每张表用子锚点，导航显示 "表名 · 区块"
+    for key, label in ALL_SECTIONS:
+        if key in ("verdict", "limits") or key not in allow:
+            continue  # 结论与局限是全局的，只在报告末尾渲染一次
+        frag = ""
+        if key == "overview":
+            frag = render_overview(idx)
+        elif key == "understand":
+            frag = render_understanding(idx)
+        elif key == "findings":
+            frag = render_findings(idx)
+        elif key == "charts":
+            frag = render_charts(idx, charts_dir)
+        if not frag:
+            continue
+        parts.append(_prefix_ids(frag, prefix))
+        navs.append((f"{prefix}-{key}", f"{sess['label']} · {label}"))
+    return "".join(parts), navs
+
+
+def _table_filter(ctx: dict, sessions: list[dict]) -> list[dict]:
+    """__context__.tables 白名单：按 key / label / session_id 匹配，只保留指定表。"""
+    raw = ctx.get("tables")
+    if not raw:
+        return sessions
+    if isinstance(raw, str):
+        raw = [s.strip() for s in raw.split(",") if s.strip()]
+    wanted = {str(x).strip().lower() for x in raw}
+
+    def match(s: dict) -> bool:
+        fields = {str(s.get("key", "")).lower(), str(s.get("label", "")).lower(),
+                  str(s.get("session_id", "")).lower()}
+        # 也允许用 sheet 名或未加序号的 stem 匹配
+        if s.get("sheet"):
+            fields.add(str(s["sheet"]).lower())
+        fields.add(str(s.get("key", "")).split("#")[0].lower())
+        return bool(fields & wanted)
+
+    return [s for s in sessions if match(s)]
+
+
 def render_report(envelopes: list[dict], charts_dir: Path | None) -> tuple[str, str]:
     idx = index_envelopes(envelopes)
     allow = allowed_sections(idx)
+    sessions = split_sessions(envelopes)
+    sessions = _table_filter(idx.get("context") or {}, sessions)
 
-    # 只计算被允许的区块；空结果的区块（如无统计的 findings / 无图的 charts）自动消失
-    rendered: dict[str, str] = {}
+    body_parts: list[str] = []
+    nav_parts: list[tuple[str, str]] = []
+
+    # 全局结论速览（多表时汇总所有表的结果，仍是开头唯一一块）
     if "verdict" in allow:
-        rendered["verdict"] = render_verdict(idx)
-    if "overview" in allow:
-        rendered["overview"] = render_overview(idx)
-    if "understand" in allow:
-        rendered["understand"] = render_understanding(idx)
-    if "findings" in allow:
-        rendered["findings"] = render_findings(idx)
-    if "charts" in allow:
-        rendered["charts"] = render_charts(idx, charts_dir)
-    if "limits" in allow:
-        rendered["limits"] = render_limitations(idx)
+        body_parts.append(render_verdict(idx))
+        nav_parts.append(("verdict", "结论速览"))
 
-    body = "".join(rendered[k] for k, _ in ALL_SECTIONS if rendered.get(k))
-    nav = "".join(f'<a href="#{key}">{esc(label)}</a>'
-                  for key, label in ALL_SECTIONS if rendered.get(key))
-    return body, nav
+    if sessions:
+        multi = len(sessions) > 1
+        for sess in sessions:
+            if multi:
+                body_parts.append(
+                    f'<div class="table-divider" id="table-{_safe_id(sess["key"])}">'
+                    f'<span class="badge">表</span> {esc(sess["label"])}'
+                    f'<span class="note">{fmt(sess.get("rows"))} 行 · '
+                    f'{fmt(len(sess.get("columns", [])))} 列</span></div>'
+                )
+            frag, navs = _table_section(sess, envelopes, charts_dir, allow)
+            body_parts.append(frag)
+            nav_parts.extend(navs)
+    else:
+        # 兜底：没有 read_dataset（如手工拼的 collected.json），走原单表渲染
+        for key, label in ALL_SECTIONS:
+            if key in ("verdict", "limits") or key not in allow:
+                continue
+            frag = ""
+            if key == "overview":
+                frag = render_overview(idx)
+            elif key == "understand":
+                frag = render_understanding(idx)
+            elif key == "findings":
+                frag = render_findings(idx)
+            elif key == "charts":
+                frag = render_charts(idx, charts_dir)
+            if frag:
+                body_parts.append(frag)
+                nav_parts.append((key, label))
+
+    if "limits" in allow:
+        body_parts.append(render_limitations(idx))
+        nav_parts.append(("limits", "局限与说明"))
+
+    nav = "".join(f'<a href="#{esc(nid)}">{esc(label)}</a>' for nid, label in nav_parts)
+    return "".join(body_parts), nav
 
 
 def main() -> int:

@@ -164,8 +164,11 @@
 ## 八、参数传递示例
 
 ```bash
-# read 接受 .csv 或逗号分隔的 .txt（统一按逗号解析）
-python <skill>/scripts/run.py scripts/call_tool.py read /path/data.csv
+# read 接受 .csv / 逗号分隔 .txt / .xlsx（csv、txt 统一按逗号解析）
+python <skill>/scripts/run.py scripts/call_tool.py read /path/data.xlsx
+# 多表：多个文件、或一个 xlsx 的多个 sheet，每表一个独立 session
+python <skill>/scripts/run.py scripts/call_tool.py read /path/a.xlsx /path/b.csv /path/c.txt
+python <skill>/scripts/run.py scripts/call_tool.py read /path/a.xlsx 'sheets=["销售","员工"]'
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> profile
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> override_types 'roles={"birth":"attribute_date"}'
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> time_series 'datetime_column="date"'

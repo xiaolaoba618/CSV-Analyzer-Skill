@@ -3,9 +3,13 @@
 
 用法：
     python call_tool.py manifest
-    python call_tool.py read <csv路径>
+    python call_tool.py read <路径1> [<路径2> ...] [sheets=名称1,名称2]
     python call_tool.py call <session_id> <tool_name> [key=value ...]
     python call_tool.py describe <session_id>
+
+read 接受一个或多个文件（.csv / 逗号分隔 .txt / .xlsx）。xlsx 默认读取全部
+sheet；用 sheets= 只取指定 sheet（名称含逗号时请用 JSON 数组：sheets=["销售","员工"]）。
+每个表会建立一个独立 session，返回的 data.sessions 中带各自的 session_id。
 
 自包含设计：tools/、agent/、tool_registry.py 都随 skill 一起分发，
 项目根目录就是本脚本所在 skill 目录的父目录，拖入任意位置即可用，
@@ -56,7 +60,23 @@ def main() -> int:
         if command == "manifest":
             payload = get_manifest()
         elif command == "read":
-            payload = call_tool("", "read_dataset", file_path=sys.argv[2])
+            # 支持多路径 + sheets= 选项；单个路径时退回 file_path 以兼容旧用法。
+            targets = [a for a in sys.argv[2:] if not a.startswith("sheets=")]
+            sheets_raw = next((a.split("=", 1)[1] for a in sys.argv[2:] if a.startswith("sheets=")), None)
+            sheets = None
+            if sheets_raw is not None:
+                try:
+                    sheets = json.loads(sheets_raw)
+                except json.JSONDecodeError:
+                    sheets = [s.strip() for s in sheets_raw.split(",") if s.strip()]
+            kwargs: dict = {}
+            if sheets is not None:
+                kwargs["sheets"] = sheets
+            if len(targets) == 1 and sheets is None:
+                kwargs["file_path"] = targets[0]
+            else:
+                kwargs["file_paths"] = targets
+            payload = call_tool("", "read_dataset", **kwargs)
         elif command == "describe":
             payload = describe_session(sys.argv[2])
         elif command == "call":

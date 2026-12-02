@@ -11,7 +11,8 @@
 - **按需输出**：分析、图表、报告章节都由用户问题驱动，最小化、不堆砌。
 - **报告风格统一**：输出与 CSV Analyzer app 一致的浅色 / 靛蓝报告，自包含（图表 base64 内嵌），可独立分享。
 - **自包含**：分析工具、Agent 适配层全在本目录内，不依赖外部项目。
-- **输入格式**：支持 `.csv` 与逗号分隔的 `.txt`（均按逗号解析，不自动识别其它分隔符）。
+- **输入格式**：支持 `.csv`、逗号分隔的 `.txt`、`.xlsx`（含多 sheet）；csv/txt 按逗号解析，不自动识别其它分隔符。xlsx 零依赖解析，无需 openpyxl。
+- **多表分析**：一次读入多个文件 / 一个 xlsx 的多个 sheet，每表独立分析；报告可同时呈现全部表，或只用 `tables` 指定其中几张。
 
 ## 目录结构
 
@@ -70,8 +71,18 @@ python <skill>/scripts/run.py scripts/call_tool.py manifest
 **2. 读取数据**（记下返回的 `session_id`，后续都要用）
 
 ```bash
+# 单表：csv / 逗号分隔 txt / xlsx（xlsx 默认读取全部 sheet）
 python <skill>/scripts/run.py scripts/call_tool.py read "/path/to/data.csv"
+
+# 多表：多个文件（可混合 csv/txt/xlsx），每个表一个独立 session
+python <skill>/scripts/run.py scripts/call_tool.py read "/path/a.xlsx" "/path/b.csv" "/path/c.txt"
+# 只要 xlsx 的指定 sheet
+python <skill>/scripts/run.py scripts/call_tool.py read "/path/a.xlsx" 'sheets=["销售","员工"]'
 ```
+
+多表时返回的 `data.sessions` 里每项带自己的 `session_id`、`key`、`label`、`sheet`、
+行列数与前 5 行。步骤 3–5 对每个表分别用其 `session_id` 调用即可。**xlsx 解析用标准库
+实现，无需额外安装 openpyxl。**
 
 **3. 画像 + 判断语义**
 
@@ -132,6 +143,10 @@ python <skill>/scripts/run.py scripts/build_report.py collected.json report.html
   - 只要图 → `["verdict", "charts"]`
   - 变量关系 → `["verdict", "findings", "charts"]`
   - 数据质量 → `["verdict", "understand", "findings", "limits"]`
+- `tables`（多表时）：只写指定表，按 `key` / `label` / `session_id` / sheet 名匹配。省略则写全部表。
+  - 只要某 sheet → `"tables": ["销售"]` 或 `["a.xlsx :: 销售"]`
+  - 只要某几个文件 → `"tables": ["b.csv", "c.txt"]`
+  - 每张表各自渲染概览/变量/发现/图表，顶部结论速览仍汇总全局。
 
 ## 核心红线
 

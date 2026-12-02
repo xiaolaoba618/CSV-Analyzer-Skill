@@ -1,6 +1,6 @@
 ---
 name: csv-analyzer-report
-description: Analyze a CSV dataset and generate a polished HTML report in the CSV Analyzer visual style. This skill should be used when a user provides a CSV file (or asks to analyze tabular data) and wants statistical findings, data-quality assessment, time-series or correlation analysis, and/or charts. The agent infers each column's real business meaning, asks the user when a meaning or the goal is genuinely ambiguous or decision-critical, then runs only the analyses and generates only the charts and report sections that actually serve the user's question. Never treat birth dates as time-series axes.
+description: Analyze CSV / comma-delimited TXT / multi-sheet XLSX tables (multiple files at once) and generate a polished HTML report in the CSV Analyzer visual style. This skill should be used when a user provides tabular data and wants statistical findings, data-quality assessment, time-series or correlation analysis, and/or charts, with the option to report on all tables or only specific ones. The agent infers each column's real business meaning, asks the user when a meaning or the goal is genuinely ambiguous or decision-critical, then runs only the analyses and generates only the charts and report sections that actually serve the user's question. Never treat birth dates as time-series axes.
 agent_created: true
 ---
 
@@ -57,11 +57,22 @@ actual analysis. If the agent's shell has no `python` but has `python3`, use `py
 
 ## Workflow
 
-### Step 1 — Read the dataset
+### Step 1 — Read the dataset (one or many tables)
 ```bash
-python <skill>/scripts/run.py scripts/call_tool.py read "<csv_path>"
+# 单表：csv / 逗号分隔 txt / xlsx（xlsx 默认读全部 sheet）
+python <skill>/scripts/run.py scripts/call_tool.py read "<path>"
+# 多表：多个文件、或一个 xlsx 的多个 sheet、或混合，位置参数直接列出
+python <skill>/scripts/run.py scripts/call_tool.py read "<a.xlsx>" "<b.csv>" "<c.txt>"
+# 只要 xlsx 的指定 sheet
+python <skill>/scripts/run.py scripts/call_tool.py read "<a.xlsx>" 'sheets=["销售","员工"]'
 ```
-Extract `session_id`, `columns`, `dtypes`, `first_5_rows`. Keep `session_id` for all later calls.
+Every table becomes its **own session**. Read the returned `data.sessions` list: each item has
+`session_id`, `key`, `label`, `source`, `sheet`, `rows`, `columns`, `dtypes`, `first_5_rows`.
+Keep each `session_id` — pass it to Steps 2–5 **per table** to analyze that table. A single
+`file_path` call still returns top-level `session_id`/`columns`/... for backward compatibility.
+
+Tabular inputs: `.csv`, comma-delimited `.txt`, `.xlsx` (sheets via zipfile+XML, no extra deps).
+Other delimiters (tab/semicolon) are not auto-detected.
 
 ### Step 2 — Profile, then INFER each column's real meaning
 ```bash
@@ -161,9 +172,20 @@ sections that carry the answer; a narrow question deserves a narrow report:
 - `sections`: allowed keys `verdict`, `overview`, `understand`, `findings`, `charts`, `limits`.
   Omit to include all (with empty ones auto-hidden). Examples: a "just draw" request →
   `["verdict","charts"]`; a quality audit → `["verdict","understand","findings","limits"]`.
+- `tables` (multi-table only): restrict the report to specific tables by `key`, `label`,
+  `session_id` or sheet name. Omit to include every table read. Examples:
+  - only one sheet of an xlsx → `"tables":["销售"]` or `["a.xlsx :: 销售"]`
+  - only some files → `"tables":["b.csv","c.txt"]`
+  Each kept table renders its own 概览/变量/发现/图表 block under a labeled divider; the
+  结论速览 at the top still summarizes everything.
 - If you omit `__context__`, the script auto-generates a conclusion and includes all
   non-empty sections — acceptable, but a question-specific conclusion and a trimmed section
   set are always better.
+
+Multi-table workflow: in Step 1 collect all `session_id`s; in Steps 2–5 loop over the tables
+that actually serve the user's question (profile + choose tools per table), appending all
+envelopes to one collected.json; in Step 6 use `tables` to include only what the answer needs.
+A broad "compare all tables" question keeps them all; a "just the sales sheet" question keeps one.
 
 ### Step 7 — Build the HTML report
 ```bash

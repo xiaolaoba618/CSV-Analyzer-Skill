@@ -139,26 +139,76 @@ def call_tool(session_id: str, name: str, **kwargs: Any) -> dict[str, Any]:
         )
 
     if name == "read_dataset":
-        file_path = kwargs.get("file_path")
-        if not file_path:
-            return _envelope("", name, "error", "file_path is required.", {"error": "missing file_path"})
+        # 单文件请用 file_path；多文件/多 sheet 请用 file_paths（可混合 csv/txt/xlsx）。
+        # sheets: 可选，按 sheet 名筛选 xlsx（字符串或列表），作用于所有 xlsx 文件。
+        raw_paths = kwargs.get("file_paths")
+        if raw_paths is None:
+            single = kwargs.get("file_path")
+            raw_paths = [single] if single else []
+        if isinstance(raw_paths, str):
+            raw_paths = [raw_paths]
+        if not raw_paths:
+            return _envelope("", name, "error", "file_path or file_paths is required.",
+                             {"error": "missing file_path(s)"})
+        sheets = kwargs.get("sheets")
         try:
-            new_id = context.open_session(file_path)
-            import pandas as pd
-
-            df = context.load_raw_df(new_id)
-            preview = df.head(5)
+            from tools.data_loader import list_tables
             from analysis_result import _to_agent_safe
 
+            sessions: list[dict[str, Any]] = []
+            failures: list[dict[str, str]] = []
+            seen_keys: dict[str, int] = {}
+            for path in raw_paths:
+                try:
+                    tables = list_tables(path, sheets=sheets)
+                except Exception as exc:
+                    failures.append({"source": str(path), "error": str(exc)})
+                    continue
+                for table in tables:
+                    # 同名表（多文件 stem 相同）加序号后缀，保证 key 唯一
+                    base_key = table["key"]
+                    seen_keys[base_key] = seen_keys.get(base_key, 0) + 1
+                    key = base_key if seen_keys[base_key] == 1 else f"{base_key}#{seen_keys[base_key]}"
+                    table_key = key
+                    table_label = table["label"]
+                    sid = context.open_session(
+                        path, sheet=table.get("sheet"),
+                        table_key=table_key, table_label=table_label,
+                    )
+                    df = context.load_raw_df(sid)
+                    sessions.append({
+                        "session_id": sid,
+                        "key": table_key,
+                        "label": table_label,
+                        "source": table["source"],
+                        "sheet": table.get("sheet"),
+                        "rows": int(df.shape[0]),
+                        "columns": [str(c) for c in df.columns],
+                        "dtypes": {str(c): str(t) for c, t in df.dtypes.items()},
+                        "first_5_rows": _to_agent_safe(df.head(5).to_dict(orient="records")),
+                    })
+            if not sessions:
+                return _envelope("", name, "error", "No tables were loaded.",
+                                 {"error": "no tables loaded", "failures": failures})
+            # 兼容单表：顶层仍给出首个表的字段，旧 agent 流程无需改动即可继续。
+            first = sessions[0]
             data = {
-                "source_file": file_path,
-                "rows": int(df.shape[0]),
-                "columns": [str(c) for c in df.columns],
-                "dtypes": {str(c): str(t) for c, t in df.dtypes.items()},
-                "first_5_rows": _to_agent_safe(preview.to_dict(orient="records")),
+                "source_file": first["source"],
+                "rows": first["rows"],
+                "columns": first["columns"],
+                "dtypes": first["dtypes"],
+                "first_5_rows": first["first_5_rows"],
+                "session_id": first["session_id"],
+                "sessions": sessions,
+                "table_count": len(sessions),
             }
-            _next = ["profile"]
-            return _envelope(new_id, name, "ok", f"Loaded {data['rows']} rows x {len(data['columns'])} columns.", data, next_suggested_tools=_next)
+            if failures:
+                data["failures"] = failures
+            summary = (f"Loaded {len(sessions)} table(s): " +
+                       "; ".join(f"{s['label']} ({s['rows']}x{len(s['columns'])})" for s in sessions))
+            warnings = [f"Failed: {f['source']} -> {f['error']}" for f in failures] or None
+            return _envelope(first["session_id"], name, "ok", summary, data,
+                             warnings=warnings, next_suggested_tools=["profile"])
         except Exception as exc:
             return _envelope("", name, "error", f"Failed to read dataset: {exc}", {"error": str(exc)})
 

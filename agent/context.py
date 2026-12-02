@@ -91,17 +91,29 @@ def mark_completed(session_id: str, tool_name: str) -> dict[str, Any]:
     return meta
 
 
-def open_session(source_file: str | Path) -> str:
-    """读取 CSV 并建立 session。使用项目既有的加载器，保证列名清洗规则一致。"""
+def open_session(source_file: str | Path, sheet: str | None = None,
+                 table_key: str | None = None, table_label: str | None = None) -> str:
+    """读取一个表（csv/txt 全文，或 xlsx 的指定 sheet）并建立 session。
+
+    使用项目既有加载器，保证列名清洗规则一致。table_key/label 是多表场景下
+    的显示标识，写入 meta 供报告层按表分组。单表调用时均为 None，完全兼容旧流程。
+    """
     import sys
 
     project_root = Path(__file__).resolve().parent.parent
     if str(project_root) not in sys.path:
         sys.path.insert(0, str(project_root))
-    from tools.data_loader import load_and_prepare_csv
+    from tools.data_loader import load_table
 
-    raw_df, loading_info = load_and_prepare_csv(source_file)
-    return create_session(source_file, raw_df, {"loading_info": loading_info})
+    raw_df, loading_info = load_table(source_file, sheet=sheet)
+    meta: dict[str, Any] = {"loading_info": loading_info}
+    if sheet is not None:
+        meta["sheet"] = sheet
+    if table_key is not None:
+        meta["table_key"] = table_key
+    if table_label is not None:
+        meta["table_label"] = table_label
+    return create_session(source_file, raw_df, meta)
 
 
 def get_session(session_id: str) -> dict[str, Any]:
