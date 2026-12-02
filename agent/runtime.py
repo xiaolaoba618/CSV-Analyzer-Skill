@@ -151,6 +151,8 @@ def call_tool(session_id: str, name: str, **kwargs: Any) -> dict[str, Any]:
             return _envelope("", name, "error", "file_path or file_paths is required.",
                              {"error": "missing file_path(s)"})
         sheets = kwargs.get("sheets")
+        # header: auto 自动识别无表头文件（默认）；none 强制首行为数据；infer 强制首行为表头。
+        header = kwargs.get("header", "auto")
         try:
             from tools.data_loader import list_tables
             from analysis_result import _to_agent_safe
@@ -174,8 +176,10 @@ def call_tool(session_id: str, name: str, **kwargs: Any) -> dict[str, Any]:
                     sid = context.open_session(
                         path, sheet=table.get("sheet"),
                         table_key=table_key, table_label=table_label,
+                        header=header,
                     )
                     df = context.load_raw_df(sid)
+                    load_info = context.get_meta(sid).get("loading_info", {})
                     sessions.append({
                         "session_id": sid,
                         "key": table_key,
@@ -186,6 +190,8 @@ def call_tool(session_id: str, name: str, **kwargs: Any) -> dict[str, Any]:
                         "columns": [str(c) for c in df.columns],
                         "dtypes": {str(c): str(t) for c, t in df.dtypes.items()},
                         "first_5_rows": _to_agent_safe(df.head(5).to_dict(orient="records")),
+                        "header_mode": load_info.get("header_mode", "infer"),
+                        "auto_column_names": bool(load_info.get("auto_column_names", False)),
                     })
             if not sessions:
                 return _envelope("", name, "error", "No tables were loaded.",
@@ -201,14 +207,21 @@ def call_tool(session_id: str, name: str, **kwargs: Any) -> dict[str, Any]:
                 "session_id": first["session_id"],
                 "sessions": sessions,
                 "table_count": len(sessions),
+                "header_mode": first["header_mode"],
+                "auto_column_names": first["auto_column_names"],
             }
             if failures:
                 data["failures"] = failures
             summary = (f"Loaded {len(sessions)} table(s): " +
                        "; ".join(f"{s['label']} ({s['rows']}x{len(s['columns'])})" for s in sessions))
-            warnings = [f"Failed: {f['source']} -> {f['error']}" for f in failures] or None
+            warnings = [f"Failed: {f['source']} -> {f['error']}" for f in failures]
+            if any(s["auto_column_names"] for s in sessions):
+                warnings.append(
+                    "No header row detected in at least one table: the first row was kept "
+                    "as data and columns were named col_1, col_2, ..."
+                )
             return _envelope(first["session_id"], name, "ok", summary, data,
-                             warnings=warnings, next_suggested_tools=["profile"])
+                             warnings=warnings or None, next_suggested_tools=["profile"])
         except Exception as exc:
             return _envelope("", name, "error", f"Failed to read dataset: {exc}", {"error": str(exc)})
 

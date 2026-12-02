@@ -60,19 +60,24 @@ def main() -> int:
         if command == "manifest":
             payload = get_manifest()
         elif command == "read":
-            # 支持多路径 + sheets= 选项；单个路径时退回 file_path 以兼容旧用法。
-            targets = [a for a in sys.argv[2:] if not a.startswith("sheets=")]
+            # 支持多路径 + sheets= / header= 选项；单个路径时退回 file_path 以兼容旧用法。
+            option_prefixes = ("sheets=", "header=")
+            targets = [a for a in sys.argv[2:] if not a.startswith(option_prefixes)]
             sheets_raw = next((a.split("=", 1)[1] for a in sys.argv[2:] if a.startswith("sheets=")), None)
+            header_raw = next((a.split("=", 1)[1] for a in sys.argv[2:] if a.startswith("header=")), None)
             sheets = None
             if sheets_raw is not None:
                 try:
                     sheets = json.loads(sheets_raw)
                 except json.JSONDecodeError:
                     sheets = [s.strip() for s in sheets_raw.split(",") if s.strip()]
+            header = header_raw.strip('"\'') if header_raw is not None else None
             kwargs: dict = {}
             if sheets is not None:
                 kwargs["sheets"] = sheets
-            if len(targets) == 1 and sheets is None:
+            if header is not None:
+                kwargs["header"] = header
+            if len(targets) == 1 and sheets is None and header is None:
                 kwargs["file_path"] = targets[0]
             else:
                 kwargs["file_paths"] = targets

@@ -13,6 +13,7 @@
 - **自包含**：分析工具、Agent 适配层全在本目录内，不依赖外部项目。
 - **输入格式**：支持 `.csv`、逗号分隔的 `.txt`、`.xlsx`（含多 sheet）；csv/txt 按逗号解析，不自动识别其它分隔符。xlsx 优先用 `pandas.read_excel`（openpyxl 引擎，类型推断更准），缺 openpyxl 时自动降级到内置解析器。
 - **多表分析**：一次读入多个文件 / 一个 xlsx 的多个 sheet，每表独立分析；报告可同时呈现全部表，或只用 `tables` 指定其中几张。
+- **无表头识别**：采样前 12 行自动判断首行是表头还是数据；无表头时首行不会丢失，列名生成 `col_1…col_n`，返回信封带 `header_mode` / `auto_column_names`。可用 `header=none` / `header=infer` 强制指定。
 
 ## 目录结构
 
@@ -78,7 +79,13 @@ python <skill>/scripts/run.py scripts/call_tool.py read "/path/to/data.csv"
 python <skill>/scripts/run.py scripts/call_tool.py read "/path/a.xlsx" "/path/b.csv" "/path/c.txt"
 # 只要 xlsx 的指定 sheet
 python <skill>/scripts/run.py scripts/call_tool.py read "/path/a.xlsx" 'sheets=["销售","员工"]'
+# 无表头文件默认自动识别；如需强制：header=none（首行是数据）/ header=infer（首行是表头）
+python <skill>/scripts/run.py scripts/call_tool.py read "/path/no_header.csv" header=none
 ```
+
+无表头被识别时，首行会作为数据保留，列名依次为 `col_1, col_2, ...`；返回信封的
+`header_mode="none"`、`auto_column_names=true`，并在 `warnings` 中提示。若首行是纯文字
+（无法与表头区分）或表头本身就是数字（如 2020、2021），请显式指定 `header` 参数。
 
 多表时返回的 `data.sessions` 里每项带自己的 `session_id`、`key`、`label`、`sheet`、
 行列数与前 5 行。步骤 3–5 对每个表分别用其 `session_id` 调用即可。xlsx 默认走

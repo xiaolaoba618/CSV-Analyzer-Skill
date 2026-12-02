@@ -69,6 +69,8 @@ _AGENT_TOOLS: list[dict[str, Any]] = [
                 "file_paths": {"type": "array", "items": {"type": "string"}, "description": "Multiple source paths; may mix csv/txt/xlsx. Each xlsx expands into all sheets."},
                 "sheets": {"description": "Optional sheet-name filter for xlsx (a string or array of strings); applies to all xlsx sources.",
                            "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "string"}}]},
+                "header": {"type": "string", "enum": ["auto", "none", "infer"], "default": "auto",
+                           "description": "auto detects a headerless first row (keeps it as data and names columns col_1, col_2, ...); none forces headerless; infer forces the first row to be the header."},
             },
             "anyOf": [{"required": ["file_path"]}, {"required": ["file_paths"]}],
         },

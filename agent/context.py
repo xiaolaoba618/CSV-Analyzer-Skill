@@ -92,7 +92,8 @@ def mark_completed(session_id: str, tool_name: str) -> dict[str, Any]:
 
 
 def open_session(source_file: str | Path, sheet: str | None = None,
-                 table_key: str | None = None, table_label: str | None = None) -> str:
+                 table_key: str | None = None, table_label: str | None = None,
+                 header: str = "auto") -> str:
     """读取一个表（csv/txt 全文，或 xlsx 的指定 sheet）并建立 session。
 
     使用项目既有加载器，保证列名清洗规则一致。table_key/label 是多表场景下
@@ -105,7 +106,7 @@ def open_session(source_file: str | Path, sheet: str | None = None,
         sys.path.insert(0, str(project_root))
     from tools.data_loader import load_table
 
-    raw_df, loading_info = load_table(source_file, sheet=sheet)
+    raw_df, loading_info = load_table(source_file, sheet=sheet, header=header)
     meta: dict[str, Any] = {"loading_info": loading_info}
     if sheet is not None:
         meta["sheet"] = sheet

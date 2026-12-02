@@ -158,6 +158,7 @@
 | 对常量列 / 标识符画图 | 无信息量，跳过 |
 | 把 blocked 当结论写进报告 | 先补前置再重试 |
 | 不做 profile 直接统计 | profile 提供类型与语义，是后续工具输入 |
+| 无表头文件首行被当表头吃掉 | 默认 auto 会检测；误判时 `read <path> header=none`，数字表头则 `header=infer` |
 
 ---
 
@@ -169,6 +170,9 @@ python <skill>/scripts/run.py scripts/call_tool.py read /path/data.xlsx
 # 多表：多个文件、或一个 xlsx 的多个 sheet，每表一个独立 session
 python <skill>/scripts/run.py scripts/call_tool.py read /path/a.xlsx /path/b.csv /path/c.txt
 python <skill>/scripts/run.py scripts/call_tool.py read /path/a.xlsx 'sheets=["销售","员工"]'
+# 无表头文件默认自动识别（首行保留为数据，列名 col_1...）；误判时强制指定
+python <skill>/scripts/run.py scripts/call_tool.py read /path/no_header.csv header=none
+python <skill>/scripts/run.py scripts/call_tool.py read /path/numeric_header.csv header=infer
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> profile
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> override_types 'roles={"birth":"attribute_date"}'
 python <skill>/scripts/run.py scripts/call_tool.py call <sid> time_series 'datetime_column="date"'

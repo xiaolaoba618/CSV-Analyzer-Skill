@@ -71,6 +71,15 @@ Every table becomes its **own session**. Read the returned `data.sessions` list:
 Keep each `session_id` — pass it to Steps 2–5 **per table** to analyze that table. A single
 `file_path` call still returns top-level `session_id`/`columns`/... for backward compatibility.
 
+Header handling: the loader samples the first 12 rows with `header=None`. If the first
+row looks like data (mostly numeric/date values, or its per-column type pattern matches
+the following rows), it is kept as data and columns are named `col_1, col_2, ...`; the
+envelope then reports `header_mode="none"` and `auto_column_names=true`, with a warning.
+If automatic detection is wrong, pass `header=none` (force headerless) or `header=infer`
+(force first row as header), e.g. `read "<path>" header=none`. Use `header=infer` when the
+header itself is numeric (2020, 2021, ...) and use `header=none` when the data-only first
+row is all text.
+
 Tabular inputs: `.csv`, comma-delimited `.txt`, `.xlsx` (sheets read via
 `pandas.read_excel` with the `openpyxl` engine; falls back to the built-in zipfile+XML
 reader if openpyxl is missing). Other delimiters (tab/semicolon) are not auto-detected.
