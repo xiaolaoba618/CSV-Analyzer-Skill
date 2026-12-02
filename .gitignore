@@ -4,3 +4,6 @@ __pycache__/
 # run.py 运行产物：解释器缓存与自动创建的虚拟环境
 .python_env.json
 .venv/
+
+# 分发用打包产物，不进源码仓库
+*.zip
